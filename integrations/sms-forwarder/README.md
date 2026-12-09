@@ -1,11 +1,13 @@
 ---
 type: Reference
 title: 手机短信转发
-description: Android 15 手机直接将新短信发给 wbot 微信会话或飞书群机器人，无 Mac 常驻或桥接服务。
-status: prototype
+description: Android 15 手机直接将新短信发给 wbot 微信会话或飞书群机器人，无 Mac 常驻或桥接服务（0.5.0 已归档）。
+status: archived
 ---
 
 # 手机短信转发
+
+> **已归档（2026-12-09）**：本目录记录 `0.1.0–0.5.0` 手机端直发原型实现，已停止维护。新架构已演进为云端幂等网关 + 极简手机采集客户端（`0.6.0`），并将路由与凭据移出公开仓库，集中托管于内部基础设施仓库。以下内容保留作历史参考。
 
 一个独立 Android APK，包含系统收件箱增量读取、本地待发送队列和三个文本发送出口：
 wbot 的公开 HTTPS 接口、飞书群机器人、Slack Incoming Webhook。不依赖 SmsForwarder，不改现有微信 Hook，不增加中转服务。
