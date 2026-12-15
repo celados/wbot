@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 
-import { c, cli, group } from '@celados/argc'
+import { createCli, defineBase, defineRouter, group } from '@celados/argc'
 import { toStandardJsonSchema } from '@valibot/to-json-schema'
 import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
@@ -16,7 +16,7 @@ import {
 } from './wbot-config'
 import { runWbotMcpServer } from './wbot-mcp'
 
-const schema = toStandardJsonSchema
+const base = defineBase({ jsonSchema: toStandardJsonSchema })
 const nonEmptyString = v.pipe(v.string(), v.minLength(1))
 const envVarName = v.pipe(v.string(), v.regex(/^[A-Za-z_][A-Za-z0-9_]*$/))
 const limit = v.optional(
@@ -65,123 +65,12 @@ const webhookRetryInput = v.strictObject({
 	conversationId: v.optional(nonEmptyString),
 })
 
-const commands = {
-	webhooks: group(
-		{ description: 'Manage Platform v2 HTTPS doorbell webhook endpoints' },
-		{
-			create: c
-				.meta({
-					description:
-						'Create a webhook endpoint (omit conversationIds for all read-granted conversations); read signing secret from an environment variable',
-				})
-				.input(schema(webhookCreateInput)),
-			list: c.meta({
-				description:
-					'List webhook endpoints and derived delivery health summaries',
-			}),
-			get: c
-				.meta({
-					description:
-						'Get one webhook endpoint with per-conversation delivery states',
-				})
-				.input(schema(webhookIdInput)),
-			update: c
-				.meta({
-					description:
-						'Update URL, conversationIds, status, or rotate the signing secret from an environment variable',
-				})
-				.input(schema(webhookUpdateInput)),
-			retry: c
-				.meta({
-					description:
-						'Retry failed or cancelled deliveries on a webhook endpoint; does not consume messages',
-				})
-				.input(schema(webhookRetryInput)),
-			delete: c
-				.meta({ description: 'Delete a webhook endpoint' })
-				.input(schema(webhookIdInput)),
-		},
-	),
-	auth: group(
-		{
-			description: 'Configure local wbot credentials',
-			hidden: true,
-		},
-		{
-			set: c.meta({
-				description: 'Read and save an API key without echoing it',
-			}),
-		},
-	),
-	accounts: group(
-		{ description: 'Read the accounts behind readable conversations' },
-		{
-			list: c.meta({
-				description:
-					'List accounts with capabilities and capture freshness (quiet is not the same as current)',
-			}),
-		},
-	),
-	conversations: group(
-		{ description: 'Read wbot conversations' },
-		{
-			list: c.meta({
-				description:
-					'List every conversation this API key can read, most recent activity first (not paginated)',
-			}),
-		},
-	),
-	messages: group(
-		{ description: 'Read and send wbot messages' },
-		{
-			history: c
-				.meta({
-					description:
-						'Read newest messages (oldest first within a page) and page backward with nextCursor',
-				})
-				.input(schema(messagePageInput)),
-			updates: c
-				.meta({
-					description:
-						'Read message changes forward from a saved cursor; without cursor, return no items and a tail cursor to save',
-				})
-				.input(schema(messagePageInput)),
-			get: c
-				.meta({
-					description:
-						'Get the latest projection of one message with a freshly signed attachment URL',
-				})
-				.input(schema(messageGetInput)),
-			send: c
-				.meta({
-					description:
-						'Queue text or one JPEG using exactly one of text/imagePath and a caller-owned requestId; not a delivery receipt',
-				})
-				.input(schema(messageSendInput)),
-		},
-	),
-	'outbound-sends': group(
-		{ description: 'Inspect send outcomes' },
-		{
-			get: c
-				.meta({
-					description:
-						'Get a send outcome; accepted is not delivered, and indeterminate must not be automatically resent',
-				})
-				.input(schema(outboundSendGetInput)),
-		},
-	),
-	mcp: c.meta({
-		description: 'Start the read-only wbot MCP server over stdio',
-	}),
+const callPlatform = async <Result>(
+	operation: (client: WbotClient) => Promise<Result>,
+) => {
+	const client = await createWbotPlatformClientFromEnvironment(process.env)
+	return JSON.stringify(await operation(client))
 }
-
-const app = cli(commands, {
-	name: 'wbot',
-	version: packageJson.version,
-	description:
-		'Read WeChat conversations and send authorized text or JPEG images through wbot',
-})
 
 const assertValidWebhookUrl = (rawUrl: string): void => {
 	let url: URL
@@ -213,35 +102,51 @@ const readWebhookSigningSecret = (envName: string): string => {
 	return signingSecret
 }
 
-const runWbotCli = async () => {
-	const callPlatform = async <Result>(
-		operation: (client: WbotClient) => Promise<Result>,
-	) => operation(await createWbotPlatformClientFromEnvironment(process.env))
-
-	await app.run({
-		handlers: {
-			webhooks: {
-				create: async (args) => {
+const router = defineRouter({
+	webhooks: group(
+		{ description: 'Manage Platform v2 HTTPS doorbell webhook endpoints' },
+		{
+			create: base.command(
+				{
+					description:
+						'Create a webhook endpoint (omit conversationIds for all read-granted conversations); read signing secret from an environment variable',
+					input: webhookCreateInput,
+				},
+				(args) => {
 					const { signingSecretEnv, url, conversationIds } = args.input
 					assertValidWebhookUrl(url)
 					const signingSecret = readWebhookSigningSecret(signingSecretEnv)
-					return JSON.stringify(
-						await callPlatform((client) =>
-							client.createWebhook({
-								url,
-								signingSecret,
-								...(conversationIds === undefined ? {} : { conversationIds }),
-							}),
-						),
+					return callPlatform((client) =>
+						client.createWebhook({
+							url,
+							signingSecret,
+							...(conversationIds === undefined ? {} : { conversationIds }),
+						}),
 					)
 				},
-				list: async () =>
-					JSON.stringify(await callPlatform((client) => client.listWebhooks())),
-				get: async (args) =>
-					JSON.stringify(
-						await callPlatform((client) => client.getWebhook(args.input)),
-					),
-				update: async (args) => {
+			),
+			list: base.command(
+				{
+					description:
+						'List webhook endpoints and derived delivery health summaries',
+				},
+				() => callPlatform((client) => client.listWebhooks()),
+			),
+			get: base.command(
+				{
+					description:
+						'Get one webhook endpoint with per-conversation delivery states',
+					input: webhookIdInput,
+				},
+				(args) => callPlatform((client) => client.getWebhook(args.input)),
+			),
+			update: base.command(
+				{
+					description:
+						'Update URL, conversationIds, status, or rotate the signing secret from an environment variable',
+					input: webhookUpdateInput,
+				},
+				(args) => {
 					const {
 						webhookId,
 						url,
@@ -273,92 +178,152 @@ const runWbotCli = async () => {
 							'Specify at least one field to update (url, conversationIds, status, rotateSecret, or signingSecretEnv)',
 						)
 					}
-					return JSON.stringify(
-						await callPlatform((client) =>
-							client.updateWebhook({
-								webhookId,
-								...(url === undefined ? {} : { url }),
-								...(conversationIds === undefined ? {} : { conversationIds }),
-								...(status === undefined ? {} : { status }),
-								...(signingSecret === undefined ? {} : { signingSecret }),
-							}),
-						),
+					return callPlatform((client) =>
+						client.updateWebhook({
+							webhookId,
+							...(url === undefined ? {} : { url }),
+							...(conversationIds === undefined ? {} : { conversationIds }),
+							...(status === undefined ? {} : { status }),
+							...(signingSecret === undefined ? {} : { signingSecret }),
+						}),
 					)
 				},
-				retry: async (args) =>
-					JSON.stringify(
-						await callPlatform((client) => client.retryWebhook(args.input)),
-					),
-				delete: async (args) =>
-					JSON.stringify(
-						await callPlatform((client) => client.deleteWebhook(args.input)),
-					),
-			},
-			auth: {
-				set: async () => {
+			),
+			retry: base.command(
+				{
+					description:
+						'Retry failed or cancelled deliveries on a webhook endpoint; does not consume messages',
+					input: webhookRetryInput,
+				},
+				(args) => callPlatform((client) => client.retryWebhook(args.input)),
+			),
+			delete: base.command(
+				{ description: 'Delete a webhook endpoint', input: webhookIdInput },
+				(args) => callPlatform((client) => client.deleteWebhook(args.input)),
+			),
+		},
+	),
+	auth: group(
+		{
+			description: 'Configure local wbot credentials',
+			visibility: 'hidden',
+		},
+		{
+			set: base.command(
+				{ description: 'Read and save an API key without echoing it' },
+				async () => {
 					const apiKey = await readHiddenApiKey()
 					const path = await storeWbotApiKey(process.env, apiKey)
 					return JSON.stringify({ configured: true, path })
 				},
-			},
-			accounts: {
-				list: async () =>
-					JSON.stringify(await callPlatform((client) => client.listAccounts())),
-			},
-			conversations: {
-				list: async () =>
-					JSON.stringify(
-						await callPlatform((client) => client.listConversations()),
-					),
-			},
-			messages: {
-				history: async (args) =>
-					JSON.stringify(
-						await callPlatform((client) => client.listMessages(args.input)),
-					),
-				updates: async (args) =>
-					JSON.stringify(
-						await callPlatform((client) => client.listChanges(args.input)),
-					),
-				get: async (args) =>
-					JSON.stringify(
-						await callPlatform((client) => client.getMessage(args.input)),
-					),
-				send: async (args) => {
+			),
+		},
+	),
+	accounts: group(
+		{ description: 'Read the accounts behind readable conversations' },
+		{
+			list: base.command(
+				{
+					description:
+						'List accounts with capabilities and capture freshness (quiet is not the same as current)',
+				},
+				() => callPlatform((client) => client.listAccounts()),
+			),
+		},
+	),
+	conversations: group(
+		{ description: 'Read wbot conversations' },
+		{
+			list: base.command(
+				{
+					description:
+						'List every conversation this API key can read, most recent activity first (not paginated)',
+				},
+				() => callPlatform((client) => client.listConversations()),
+			),
+		},
+	),
+	messages: group(
+		{ description: 'Read and send wbot messages' },
+		{
+			history: base.command(
+				{
+					description:
+						'Read newest messages (oldest first within a page) and page backward with nextCursor',
+					input: messagePageInput,
+				},
+				(args) => callPlatform((client) => client.listMessages(args.input)),
+			),
+			updates: base.command(
+				{
+					description:
+						'Read message changes forward from a saved cursor; without cursor, return no items and a tail cursor to save',
+					input: messagePageInput,
+				},
+				(args) => callPlatform((client) => client.listChanges(args.input)),
+			),
+			get: base.command(
+				{
+					description:
+						'Get the latest projection of one message with a freshly signed attachment URL',
+					input: messageGetInput,
+				},
+				(args) => callPlatform((client) => client.getMessage(args.input)),
+			),
+			send: base.command(
+				{
+					description:
+						'Queue text or one JPEG using exactly one of text/imagePath and a caller-owned requestId; not a delivery receipt',
+					input: messageSendInput,
+				},
+				async (args) => {
 					const { text, imagePath, ...identity } = args.input
-					if ((text === undefined) === (imagePath === undefined)) {
-						throw new Error('Specify exactly one of text or imagePath')
-					}
-					if (imagePath === undefined) {
-						const input = { ...identity, text: text! }
-						return JSON.stringify(
-							await callPlatform((client) => client.sendText(input)),
+					if (text !== undefined && imagePath === undefined) {
+						return callPlatform((client) =>
+							client.sendText({ ...identity, text }),
 						)
 					}
-					const input = {
-						...identity,
-						content: {
-							kind: 'image' as const,
-							base64: await readImageFile(imagePath),
-						},
+					if (imagePath === undefined || text !== undefined) {
+						throw new Error('Specify exactly one of text or imagePath')
 					}
-					return JSON.stringify(
-						await callPlatform((client) => client.sendImage(input)),
+					const base64 = await readImageFile(imagePath)
+					return callPlatform((client) =>
+						client.sendImage({
+							...identity,
+							content: { kind: 'image', base64 },
+						}),
 					)
 				},
-			},
-			'outbound-sends': {
-				get: async (args) =>
-					JSON.stringify(
-						await callPlatform((client) => client.getOutboundSend(args.input)),
-					),
-			},
-			mcp: runWbotMcpServer,
+			),
 		},
-	})
-}
+	),
+	'outbound-sends': group(
+		{ description: 'Inspect send outcomes' },
+		{
+			get: base.command(
+				{
+					description:
+						'Get a send outcome; accepted is not delivered, and indeterminate must not be automatically resent',
+					input: outboundSendGetInput,
+				},
+				(args) => callPlatform((client) => client.getOutboundSend(args.input)),
+			),
+		},
+	),
+	mcp: base.command(
+		{ description: 'Start the read-only wbot MCP server over stdio' },
+		runWbotMcpServer,
+	),
+})
 
-if (import.meta.main) await runWbotCli()
+const app = createCli(router, {
+	name: 'wbot',
+	version: packageJson.version,
+	description:
+		'Read WeChat conversations and send authorized text or JPEG images through wbot',
+})
+
+if (import.meta.main) process.exitCode = await app.run()
 
 async function readHiddenApiKey() {
 	const input = process.stdin
