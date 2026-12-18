@@ -1,7 +1,7 @@
 // Public result types for the Platform API v2 contract (docs/platform-v2.md).
 // Only JPEG image sends still use /platform/v1; see `platformV1Routes`.
 
-export type Identity = {
+type Identity = {
 	identityId: string
 	displayName: string | null
 	avatar: { status: 'pending' } | { status: 'ready'; url: string }
@@ -40,7 +40,7 @@ export type MessageContent =
 			originalContent?: Record<string, unknown>
 	  }
 
-export type MessageAttachment =
+type MessageAttachment =
 	| { status: 'pending' }
 	| {
 			status: 'ready'
@@ -54,7 +54,7 @@ export type MessageAttachment =
 				| { kind: 'audio'; durationMs: number }
 	  }
 
-export type MessageState = 'active' | 'retracted'
+type MessageState = 'active' | 'retracted'
 
 export type Message = {
 	id: string
@@ -84,13 +84,13 @@ export type Message = {
 	outboundSendId?: string
 }
 
-export type CaptureFreshness = {
+type CaptureFreshness = {
 	status: 'unknown' | 'current' | 'delayed' | 'unavailable'
 	asOfMs: number | null
 }
 
 /** Known adapter capabilities; the Platform may add more, so unknown strings are kept. */
-export type AccountCapability =
+type AccountCapability =
 	| 'observe_messages'
 	| 'send_text'
 	| 'send_image'
@@ -105,12 +105,12 @@ export type Account = {
 	captureFreshness: CaptureFreshness
 }
 
-export type ConversationAvatar =
+type ConversationAvatar =
 	| { kind: 'fallback' }
 	| { kind: 'image'; url: string }
 	| { kind: 'composite'; urls: Array<string> }
 
-export type ConversationCapability = 'read' | 'send'
+type ConversationCapability = 'read' | 'send'
 
 export type Conversation = {
 	id: string
@@ -134,12 +134,12 @@ export type MessagePage = {
 	hasMore: boolean
 }
 
-export type MessageChangeKind =
+type MessageChangeKind =
 	| 'message.created'
 	| 'message.retracted'
 	| 'message.attachment_ready'
 
-export type MessageChange = {
+type MessageChange = {
 	sequence: number
 	kind: MessageChangeKind
 	occurredAtMs: number
@@ -188,7 +188,7 @@ export type ImageMessageSendInput = {
 	text?: never
 }
 
-export type OutboundSendStatus =
+type OutboundSendStatus =
 	| 'queued'
 	| 'processing'
 	| 'accepted'
@@ -226,18 +226,18 @@ export type PlatformErrorCode =
 	| 'rate_limited'
 	| 'internal_error'
 
-export type WebhookEndpointStatus = 'active' | 'disabled'
+type WebhookEndpointStatus = 'active' | 'disabled'
 
-export type WebhookHealthStatus = 'idle' | 'healthy' | 'degraded' | 'failing'
+type WebhookHealthStatus = 'idle' | 'healthy' | 'degraded' | 'failing'
 
-export type WebhookDeliveryStatus =
+type WebhookDeliveryStatus =
 	| 'idle'
 	| 'pending'
 	| 'sending'
 	| 'failed'
 	| 'cancelled'
 
-export type WebhookDeliverySummary = {
+type WebhookDeliverySummary = {
 	health: WebhookHealthStatus
 	pendingCount: number
 	failedCount: number
@@ -255,7 +255,7 @@ export type WebhookEndpointSummary = {
 	summary: WebhookDeliverySummary
 }
 
-export type WebhookDeliveryState = {
+type WebhookDeliveryState = {
 	conversationId: string
 	status: WebhookDeliveryStatus
 	attempts: number

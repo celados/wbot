@@ -63,7 +63,7 @@ export type PlatformClient = {
 	getOutboundSend: (input: OutboundSendGetInput) => Promise<OutboundSend>
 }
 
-export type WebhookClient = {
+type WebhookClient = {
 	createWebhook: (input: WebhookCreateInput) => Promise<WebhookEndpointSummary>
 	listWebhooks: () => Promise<ItemList<WebhookEndpointSummary>>
 	getWebhook: (input: WebhookGetInput) => Promise<WebhookEndpointDetail>

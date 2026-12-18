@@ -11,7 +11,7 @@ export const DEFAULT_WBOT_PLATFORM_URL = 'https://wbot-api-test.celados.com'
 
 type WbotEnvironment = Record<string, string | undefined>
 
-export type WbotConfig = {
+type WbotConfig = {
 	apiKey: string
 	baseUrl: string
 }

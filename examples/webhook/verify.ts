@@ -1,8 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
-export type NotificationReason = 'message' | 'retraction' | 'attachment'
+type NotificationReason = 'message' | 'retraction' | 'attachment'
 
-export type Notification = {
+type Notification = {
 	version: 2
 	type: 'conversation.updated'
 	eventId: string
